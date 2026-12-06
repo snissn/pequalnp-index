@@ -56,7 +56,7 @@ function isLikelyStaleIndexError(err) {
     if (!err) return false;
     if (err.customCode === "STALE_INDEX") return true;
     const msg = err.message || String(err);
-    return /corrupt value-log|value-log.*corrupt|unexpected EOF|Short HTTP 206|HTTP 416|HTTP 404/i.test(msg);
+    return /corrupt value-log|value-log.*corrupt|unexpected EOF|Short HTTP 206|HTTP 416|HTTP 404|ETag changed|size changed|remote index updated|STALE_INDEX/i.test(msg);
 }
 
 async function autoRehydrateFromManifest(reason) {
