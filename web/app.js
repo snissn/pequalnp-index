@@ -98,19 +98,26 @@
     drawerRandomMeta: $("drawer-random-meta"),
     drawerNextRandomBtn: $("drawer-next-random-btn"),
     drawerDeclBody: $("drawer-decl-body"),
+    drawerImportWrap: document.querySelector(".import-snippet"),
     drawerImportCode: $("drawer-import-code"),
     drawerCopyImport: $("drawer-copy-import"),
     drawerGithubLink: $("drawer-github-link"),
+    drawerSigTitle: $("drawer-sig-title"),
     drawerSignature: $("drawer-signature"),
     drawerDocSection: $("drawer-doc-section"),
+    drawerDocTitle: $("drawer-doc-title"),
     drawerDocstring: $("drawer-docstring"),
     drawerRefsSection: $("drawer-refs-section"),
     drawerRefsList: $("drawer-refs-list"),
+    drawerSourceSection: $("drawer-source-section"),
     drawerSourceFile: $("drawer-source-file"),
     drawerSourceStatus: $("drawer-source-status"),
     drawerSourceCode: $("drawer-source-code"),
+    drawerSiblingsSection: $("drawer-siblings-section"),
     drawerSiblingsCount: $("drawer-siblings-count"),
     drawerSiblingsList: $("drawer-siblings-list"),
+    contentTypeBar: $("content-type-bar"),
+    prCoverageNote: $("pr-coverage-note"),
     drawerPaperBody: $("drawer-paper-body"),
     paperDossierKpis: $("paper-dossier-kpis"),
     paperDossierExtLink: $("paper-dossier-ext-link"),
@@ -249,6 +256,29 @@
       }
       if (msg.type === "cache_status") {
         handleCacheStatusPush(msg.status);
+        return;
+      }
+      if (msg.type === "index_stale") {
+        hideError();
+        setStatus("New index deployed \u00b7 syncing\u2026", "syncing");
+        return;
+      }
+      if (msg.type === "index_rehydrated") {
+        const merged = Object.assign({}, state.manifest || {}, msg.fileManifest || {}, msg.manifest || {});
+        state.manifest = merged;
+        if (msg.cacheStatus) {
+          handleCacheStatusPush(msg.cacheStatus);
+        }
+        renderManifestStats(merged);
+        hideError();
+        setStatus("Index Updated", "ready");
+        rpc({ op: "stats" }).then(statsRes => {
+          if (!statsRes) return;
+          if (Array.isArray(statsRes.labs)) state.allLabs = statsRes.labs;
+          if (Array.isArray(statsRes.areas)) state.allAreas = statsRes.areas;
+          if (Array.isArray(statsRes.kinds)) state.allKinds = statsRes.kinds;
+          renderFacets();
+        }).catch(() => {});
         return;
       }
       const entry = pendingRpcs.get(msg.id);
@@ -779,6 +809,7 @@
       const hydrateRes = await rpc({
         op: "hydrate",
         store: STORE_NAME,
+        manifestUrl: new URL(MANIFEST_URL, window.location.href).href,
         packUrl,
         sha256,
         forceFullPack,
@@ -976,12 +1007,71 @@
       dom.toggleCarriersRow.hidden = carriersCount === 0 && !state.carriersOnly;
     }
 
-    // AI Labs (only show when indexing multiple labs)
+    // Content types (Lean Proofs, Open Gaps, Discussions, Pull Requests)
     const labItems = Array.isArray(facets.labs) && facets.labs.length > 0 ? facets.labs : state.allLabs;
+    const typeOrder = ["Lean Proofs", "Open Gaps", "Discussions", "Pull Requests"];
+    const sortedLabItems = Array.isArray(labItems)
+      ? [...labItems].sort((a, b) => {
+          const ia = typeOrder.indexOf(a.name);
+          const ib = typeOrder.indexOf(b.name);
+          if (ia !== -1 && ib !== -1) return ia - ib;
+          if (ia !== -1) return -1;
+          if (ib !== -1) return 1;
+          return (b.count || 0) - (a.count || 0);
+        })
+      : [];
+
+    const selectContentType = (nextLab) => {
+      state.lab = nextLab;
+      state.area = "";
+      state.subarea = "";
+      state.kind = "";
+      state.forceFeed = Boolean(nextLab || state.query);
+      syncUrlQuery();
+      updateWorkspaceView();
+      if (state.lab || state.query) {
+        runSearch({ resetOffset: true });
+      } else {
+        renderAtlasView();
+        renderFacets();
+      }
+    };
+
+    if (dom.contentTypeBar) {
+      dom.contentTypeBar.hidden = sortedLabItems.length <= 1;
+      dom.contentTypeBar.textContent = "";
+      if (sortedLabItems.length > 1) {
+        const totalAll = sortedLabItems.reduce((acc, it) => acc + (it.count || 0), 0);
+        const tabs = [{ name: "", label: "All", count: totalAll }].concat(
+          sortedLabItems.map(it => ({ name: it.name, label: it.name, count: it.count || 0 }))
+        );
+        for (const t of tabs) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const isActive = state.lab === t.name;
+          btn.className = "content-type-tab" + (isActive ? " is-active" : "");
+          btn.setAttribute("role", "tab");
+          btn.setAttribute("aria-selected", String(isActive));
+          const lbl = document.createElement("span");
+          lbl.textContent = t.label;
+          const cnt = document.createElement("span");
+          cnt.className = "content-type-tab-count tabular";
+          cnt.textContent = formatInt(t.count);
+          btn.append(lbl, cnt);
+          btn.addEventListener("click", () => selectContentType(t.name));
+          dom.contentTypeBar.appendChild(btn);
+        }
+      }
+    }
+    if (dom.prCoverageNote) {
+      const showPrNote = state.lab === "Pull Requests" || state.area === "Pull Requests";
+      dom.prCoverageNote.hidden = !showPrNote;
+    }
+
     if (dom.labFacetGroup && dom.labFacets) {
-      dom.labFacetGroup.hidden = !labItems || labItems.length <= 1;
+      dom.labFacetGroup.hidden = sortedLabItems.length <= 1;
       dom.labFacets.textContent = "";
-      for (const item of labItems) {
+      for (const item of sortedLabItems) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "facet-chip" + (state.lab === item.name ? " is-active" : "");
@@ -993,9 +1083,7 @@
         cnt.textContent = formatInt(item.count);
         btn.append(label, cnt);
         btn.addEventListener("click", () => {
-          state.lab = state.lab === item.name ? "" : item.name;
-          syncUrlQuery();
-          runSearch({ resetOffset: true });
+          selectContentType(state.lab === item.name ? "" : item.name);
         });
         dom.labFacets.appendChild(btn);
       }
@@ -1229,16 +1317,24 @@
     }
     top.appendChild(badges);
 
+    const isActivity = kindKey === "gap" || kindKey === "discussion" || kindKey === "pr";
     if (hit.line) {
       const loc = document.createElement("span");
       loc.className = "card-location tabular";
-      loc.textContent = `L${hit.line}`;
+      if (kindKey === "gap") {
+        loc.textContent = `${hit.line} pts`;
+      } else if (kindKey === "discussion" || kindKey === "pr") {
+        loc.textContent = `#${hit.line}`;
+      } else {
+        loc.textContent = `L${hit.line}`;
+      }
       top.appendChild(loc);
     }
 
     const nameEl = document.createElement("h3");
     nameEl.className = "card-name";
-    appendLeanIdent(nameEl, hit.name || hit.short || "", spotlight ? "" : state.query);
+    const cardTitle = isActivity ? (hit.short || hit.name || "") : (hit.name || hit.short || "");
+    appendLeanIdent(nameEl, cardTitle, spotlight ? "" : state.query);
 
     const crumb = buildClickableBreadcrumb(hit);
     card.append(top, nameEl, crumb);
@@ -1261,10 +1357,17 @@
     }
 
     if (hit.sig) {
-      const sigPre = document.createElement("pre");
-      sigPre.className = "card-sig";
-      renderLeanSignature(sigPre, hit.sig);
-      card.appendChild(sigPre);
+      if (isActivity) {
+        const metaP = document.createElement("p");
+        metaP.className = "card-meta-line";
+        metaP.textContent = hit.sig;
+        card.appendChild(metaP);
+      } else {
+        const sigPre = document.createElement("pre");
+        sigPre.className = "card-sig";
+        renderLeanSignature(sigPre, hit.sig);
+        card.appendChild(sigPre);
+      }
     }
 
     if (hit.doc) {
@@ -2258,7 +2361,8 @@
       dom.drawerBadges.appendChild(areaBadge);
     }
 
-    dom.drawerTitle.textContent = hit.name || hit.short || "";
+    const isActivity = kindKey === "gap" || kindKey === "discussion" || kindKey === "pr";
+    dom.drawerTitle.textContent = isActivity ? (hit.short || hit.name || "") : (hit.name || hit.short || "");
     dom.drawerBreadcrumb.textContent = "";
     const crumbBits = [];
     if (hit.area) {
@@ -2267,7 +2371,7 @@
     if (hit.subarea) {
       crumbBits.push({ label: hit.subarea, onClick: () => { closeInspector(); enterAreaRoom(hit.area || "", hit.subarea, "decls"); } });
     }
-    if (hit.file) {
+    if (hit.file && !isActivity) {
       crumbBits.push({ label: `${hit.file}:${hit.line || 1}`, onClick: null });
     }
     crumbBits.forEach((b, i) => {
@@ -2286,6 +2390,9 @@
       }
     });
 
+    if (dom.drawerImportWrap) {
+      dom.drawerImportWrap.hidden = isActivity;
+    }
     const importLine = hit.module ? `import ${hit.module}` : "";
     dom.drawerImportCode.textContent = importLine || (hit.file || "");
     dom.drawerCopyImport.textContent = "Copy import";
@@ -2297,10 +2404,27 @@
         ? `https://github.com/${hit.repo || "open-goat/pequalnp-proofs"}/blob/${hit.repo ? "main" : commit}/${hit.file}${hit.line ? `#L${hit.line}` : ""}`
         : GITHUB_REPO_URL;
     dom.drawerGithubLink.href = ghUrl;
-    dom.drawerGithubLink.textContent = hit.kind === "manuscript" && /\.pdf$/i.test(ghUrl) ? "Open PDF \u2197" : "View on GitHub \u2197";
+    if (kindKey === "gap") {
+      dom.drawerGithubLink.textContent = "Open on OpenGoat Desk \u2197";
+    } else if (kindKey === "discussion" || kindKey === "pr") {
+      dom.drawerGithubLink.textContent = "Open on GitHub \u2197";
+    } else {
+      dom.drawerGithubLink.textContent = hit.kind === "manuscript" && /\.pdf$/i.test(ghUrl) ? "Open PDF \u2197" : "View on GitHub \u2197";
+    }
+
+    if (dom.drawerSigTitle) {
+      dom.drawerSigTitle.textContent = isActivity ? "Metadata" : "Lean 4 Signature";
+    }
+    if (dom.drawerDocTitle) {
+      dom.drawerDocTitle.textContent = isActivity ? "Description" : "Documentation";
+    }
 
     if (hit.sig) {
-      renderLeanSignature(dom.drawerSignature, hit.sig);
+      if (isActivity) {
+        dom.drawerSignature.textContent = hit.sig;
+      } else {
+        renderLeanSignature(dom.drawerSignature, hit.sig);
+      }
     } else {
       dom.drawerSignature.textContent = "(signature unavailable)";
     }
@@ -2360,12 +2484,14 @@
       dom.drawerRefsSection.hidden = true;
     }
 
-    // Live Lean 4 Source Code Viewer
-    dom.drawerSourceFile.textContent = hit.file ? `${hit.file}#L${hit.line || 1}` : "";
-    loadSourceContext(hit, commit, seq);
-
-    // Module sibling declarations via TreeDB WASM module RPC
-    loadModuleSiblings(hit, seq);
+    // Live Lean 4 Source Code Viewer & Module Siblings (hidden for Gaps/Discussions/PRs)
+    if (dom.drawerSourceSection) dom.drawerSourceSection.hidden = isActivity;
+    if (dom.drawerSiblingsSection) dom.drawerSiblingsSection.hidden = isActivity;
+    if (!isActivity) {
+      dom.drawerSourceFile.textContent = hit.file ? `${hit.file}#L${hit.line || 1}` : "";
+      loadSourceContext(hit, commit, seq);
+      loadModuleSiblings(hit, seq);
+    }
 
     dom.drawerClose.focus();
   }
@@ -3514,6 +3640,8 @@
   // --- Boot ---
   const initParams = new URLSearchParams(window.location.search);
   const initialQ = initParams.get("q") || "";
+  const initialLab = initParams.get("lab") || "";
+  const initialKind = initParams.get("kind") || "";
   const initialArea = initParams.get("area") || "";
   const initialSubarea = initParams.get("subarea") || "";
   if (initialQ) {
@@ -3521,10 +3649,41 @@
     dom.searchInput.value = initialQ;
     updateClearButton();
   }
+  if (initialLab) {
+    state.lab = initialLab;
+  }
+  if (initialKind) {
+    state.kind = initialKind;
+  }
   if (initialArea) {
     state.area = initialArea;
     state.subarea = initialSubarea;
   }
+
+  // Proactively check for a newer deployed manifest when a long-lived tab returns to foreground.
+  let lastHiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      lastHiddenAt = Date.now();
+      return;
+    }
+    if (!state.ready || state.hydrating) return;
+    if (!lastHiddenAt || Date.now() - lastHiddenAt < 180000) return;
+    lastHiddenAt = 0;
+    fetch(MANIFEST_URL, { cache: "no-store" })
+      .then(r => (r.ok ? r.json() : null))
+      .then(fresh => {
+        if (!fresh || !state.manifest || state.hydrating) return;
+        const curMeta = state.manifest.meta_sha256 || "";
+        const curPack = state.manifest.pack_sha256 || "";
+        const newMeta = fresh.meta_sha256 || "";
+        const newPack = fresh.pack_sha256 || "";
+        if ((newMeta && curMeta && newMeta !== curMeta) || (newPack && curPack && newPack !== curPack)) {
+          hydrateAndBoot({ force: false });
+        }
+      })
+      .catch(() => {});
+  });
 
   // Release OPFS Web Lock & sync handles immediately when navigating or refreshing.
   window.addEventListener("pagehide", () => {

@@ -475,6 +475,46 @@ func BuildIndex(opts BuildOptions) (*Manifest, error) {
 				return nil, fmt.Errorf("walk %s: %w", src.Repo, err)
 			}
 		}
+		// Optional activity JSONL (OpenGoat Desk open gaps, GitHub Discussions, GitHub Pull Requests).
+		actPath := filepath.Join(src.Dir, ".pequalnp_activity.jsonl")
+		if f, err := os.Open(actPath); err == nil {
+			sc := bufio.NewScanner(f)
+			sc.Buffer(make([]byte, 64<<10), 4<<20)
+			actCount := 0
+			for sc.Scan() {
+				line := strings.TrimSpace(sc.Text())
+				if line == "" {
+					continue
+				}
+				var rec DeclRecord
+				if err := json.Unmarshal([]byte(line), &rec); err != nil {
+					continue
+				}
+				extraDecls = append(extraDecls, extraDeclTask{
+					srcIdx: i,
+					decl: leanparse.Decl{
+						Name:    rec.Name,
+						Short:   rec.Short,
+						Kind:    rec.Kind,
+						Area:    rec.Area,
+						Subarea: rec.Subarea,
+						Module:  rec.Module,
+						File:    rec.File,
+						Line:    rec.Line,
+						Sig:     rec.Sig,
+						Doc:     rec.Doc,
+						Lab:     rec.Lab,
+						Repo:    rec.Repo,
+						URL:     rec.URL,
+					},
+				})
+				actCount++
+			}
+			_ = f.Close()
+			if actCount > 0 {
+				fmt.Fprintf(os.Stderr, "[treedb-index] loaded %d activity items from %s\n", actCount, actPath)
+			}
+		}
 	}
 	sort.Slice(tasks, func(i, j int) bool {
 		if tasks[i].srcIdx != tasks[j].srcIdx {
@@ -1007,6 +1047,14 @@ func BuildIndex(opts BuildOptions) (*Manifest, error) {
 		if rec.Area != "" {
 			areaPostings[rec.Area] = append(areaPostings[rec.Area], nextID)
 			areaFiles[rec.Area]++
+			if rec.Subarea != "" {
+				sk := rec.Area + "/" + rec.Subarea
+				subareaPostings[sk] = append(subareaPostings[sk], nextID)
+				if areaSubareas[rec.Area] == nil {
+					areaSubareas[rec.Area] = make(map[string]struct{}, 8)
+				}
+				areaSubareas[rec.Area][rec.Subarea] = struct{}{}
+			}
 		}
 		if rec.Kind != "" {
 			kindPostings[rec.Kind] = append(kindPostings[rec.Kind], nextID)

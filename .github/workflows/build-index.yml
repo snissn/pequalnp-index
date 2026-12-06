@@ -36,11 +36,12 @@ jobs:
           GOOS=js GOARCH=wasm go vet ./treedb-wasm
           go test ./...
 
-      - name: Fetch frontier AI lab math repositories
+      - name: Fetch PEqualNP proofs, OpenGoat Desk gaps, Discussions & Pull Requests
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 scripts/fetch_sources.py repos.json /tmp/frontier_sources /tmp/sources_resolved.json
+          python3 scripts/fetch_pequalnp_activity.py /tmp/frontier_sources/pequalnp-proofs/.pequalnp_activity.jsonl
 
       - name: Build unified PEqualNP TreeDB index + Potion-8M vectors & packs
         working-directory: tools

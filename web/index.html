@@ -110,8 +110,8 @@
       <div class="rail search-band-inner">
         <div class="scholar-head">
           <div class="scholar-head-copy">
-            <h1 class="hero-title">P vs NP Lean 4 Proofs</h1>
-            <p class="hero-sub">Machine-checked Lean 4 complexity-theory lemmas &amp; gaps from <code>open-goat/pequalnp-proofs</code> &mdash; running locally in TreeDB <code>js/wasm</code>.</p>
+            <h1 class="hero-title">P vs NP Proofs, Gaps &amp; PRs</h1>
+            <p class="hero-sub">Machine-checked Lean 4 proofs, OpenGoat Desk open gaps, GitHub Discussions &amp; recent Pull Requests from <code>open-goat/pequalnp-proofs</code> &mdash; running locally in TreeDB <code>js/wasm</code>.</p>
           </div>
           <div id="stat-tray" class="stat-tray" hidden aria-label="Corpus summary">
             <button id="stat-btn-decls" class="stat-pill" type="button" title="Browse all indexed Lean 4 declarations">
@@ -150,8 +150,8 @@
                 class="search-input"
                 type="search"
                 name="q"
-                placeholder="Search theorems, definitions, modules, authors, or citations&hellip;"
-                aria-label="Search Lean 4 declarations"
+                placeholder="Search Lean 4 proofs, open gaps (e.g. L-clb-446), Discussions, or Pull Requests&hellip;"
+                aria-label="Search P vs NP proofs, gaps, discussions, and pull requests"
                 spellcheck="false"
                 autocomplete="off"
                 disabled
@@ -162,14 +162,19 @@
           </div>
         </form>
 
+        <div id="content-type-bar" class="content-type-bar" role="tablist" aria-label="Filter by content type" hidden></div>
+        <p id="pr-coverage-note" class="pr-coverage-note" hidden>
+          Coverage note: Pull Requests index includes all currently open PRs plus the ~5,000 most recent merged/closed PRs (not all 217k+ historical PRs).
+        </p>
+
         <div class="example-row" aria-label="Example queries">
           <span class="example-label">Try:</span>
-          <button class="chip-btn" type="button" data-example="circuit">circuit</button>
+          <button class="chip-btn" type="button" data-example="L-clb">L-clb</button>
+          <button class="chip-btn" type="button" data-example="circuit lower bound">circuit lower bound</button>
+          <button class="chip-btn" type="button" data-example="Earmark">Earmark</button>
           <button class="chip-btn" type="button" data-example="GCT">GCT</button>
-          <button class="chip-btn" type="button" data-example="proof complexity">proof complexity</button>
-          <button class="chip-btn" type="button" data-example="meta complexity">meta complexity</button>
-          <button class="chip-btn" type="button" data-example="Outside">Outside</button>
-          <button class="chip-btn" type="button" data-example="Defs">Defs</button>
+          <button class="chip-btn" type="button" data-example="NOT gates">NOT gates</button>
+          <button class="chip-btn" type="button" data-example="3-SAT">3-SAT</button>
         </div>
 
         <div id="hydration-panel" class="hydration-panel" role="status" aria-live="polite">
@@ -207,8 +212,8 @@
           </div>
 
           <div id="lab-facet-group" class="facet-group" hidden>
-            <span class="facet-group-label">AI Lab</span>
-            <div id="lab-facets" class="kind-chips" role="group" aria-label="Filter by AI laboratory"></div>
+            <span class="facet-group-label">Content type</span>
+            <div id="lab-facets" class="kind-chips" role="group" aria-label="Filter by content type"></div>
           </div>
 
           <div class="facet-group" hidden>
@@ -358,12 +363,12 @@
       </div>
 
       <section class="drawer-section" id="drawer-sig-section">
-        <h3 class="drawer-section-title">Lean 4 Signature</h3>
+        <h3 id="drawer-sig-title" class="drawer-section-title">Lean 4 Signature</h3>
         <pre class="code-panel"><code id="drawer-signature"></code></pre>
       </section>
 
       <section class="drawer-section" id="drawer-doc-section" hidden>
-        <h3 class="drawer-section-title">Documentation</h3>
+        <h3 id="drawer-doc-title" class="drawer-section-title">Documentation</h3>
         <div id="drawer-docstring" class="docstring-box"></div>
       </section>
 

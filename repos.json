@@ -4,7 +4,7 @@
   "sources": [
     {
       "id": "pequalnp-proofs",
-      "lab": "PEqualNP",
+      "lab": "Lean Proofs",
       "repo": "open-goat/pequalnp-proofs",
       "branch": "main",
       "mode": "pequalnp",

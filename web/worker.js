@@ -36,6 +36,95 @@ let rangeStats = { hits: 0, misses: 0, netBytes: 0 };
 let queryTelemetry = { hits: 0, misses: 0, netBytes: 0, recentBySeg: new Map() };
 let statusPushTimer = null;
 let lastStatusPushAt = 0;
+let lastHydrateContext = null;
+
+function appendVersionParam(url, sha) {
+    if (!url || !sha) return url;
+    try {
+        const u = new URL(url, self.location.href);
+        if (!u.searchParams.has("v")) {
+            u.searchParams.set("v", String(sha).slice(0, 12));
+        }
+        return u.href;
+    } catch (_) {
+        const sep = url.includes("?") ? "&" : "?";
+        return `${url}${sep}v=${encodeURIComponent(String(sha).slice(0, 12))}`;
+    }
+}
+
+function isLikelyStaleIndexError(err) {
+    if (!err) return false;
+    if (err.customCode === "STALE_INDEX") return true;
+    const msg = err.message || String(err);
+    return /corrupt value-log|value-log.*corrupt|unexpected EOF|Short HTTP 206|HTTP 416|HTTP 404/i.test(msg);
+}
+
+async function autoRehydrateFromManifest(reason) {
+    if (!lastHydrateContext || !lastHydrateContext.manifestUrl) {
+        return false;
+    }
+    const manifestUrl = lastHydrateContext.manifestUrl;
+    postMessage({ type: "index_stale", reason: String(reason || "stale index") });
+
+    const resp = await fetch(manifestUrl, { cache: "no-store" });
+    if (!resp.ok) {
+        return false;
+    }
+    const freshManifest = await resp.json();
+    const resolveRel = (raw) => {
+        if (!raw) return "";
+        try {
+            return new URL(raw, manifestUrl).href;
+        } catch (_) {
+            return String(raw);
+        }
+    };
+    const freshMetaSha = String(freshManifest.meta_sha256 || "").trim();
+    const freshPackSha = String(freshManifest.pack_sha256 || "").trim();
+    const freshMetaUrl = freshManifest.meta_file ? resolveRel(freshManifest.meta_file) : "";
+    const freshPackUrl = freshManifest.pack_file ? resolveRel(freshManifest.pack_file) : "";
+    const freshRemoteSegments = Array.isArray(freshManifest.remote_segments)
+        ? freshManifest.remote_segments.map(seg => ({
+            path: seg.path,
+            url: resolveRel(seg.url),
+            size: Number(seg.size) || 0,
+            blocks: Number(seg.blocks) || 0,
+            sha256: String(seg.sha256 || "")
+        }))
+        : [];
+
+    const shaChanged =
+        (freshMetaSha && freshMetaSha !== lastHydrateContext.metaSha256) ||
+        (freshPackSha && freshPackSha !== lastHydrateContext.packSha256);
+
+    if (!shaChanged) {
+        // Same manifest SHA, so a local cached block or index file was corrupted; wipe vlog cache and force re-hydrate.
+        await handleClearValueLogCache();
+    }
+
+    const hydrateRes = await handleHydrate({
+        store: lastHydrateContext.store,
+        manifestUrl,
+        packUrl: freshPackUrl,
+        sha256: freshPackSha,
+        forceFullPack: lastHydrateContext.forceFullPack,
+        metaUrl: freshMetaUrl,
+        metaSha256: freshMetaSha,
+        metaBytes: Number(freshManifest.meta_bytes) || 0,
+        blockSize: Number(freshManifest.block_size) || DEFAULT_BLOCK_SIZE,
+        remoteSegments: freshRemoteSegments,
+        force: !shaChanged
+    });
+
+    postMessage({
+        type: "index_rehydrated",
+        manifest: hydrateRes?.manifest || null,
+        fileManifest: freshManifest,
+        cacheStatus: hydrateRes?.cacheStatus || buildCacheStatus(),
+        shaChanged
+    });
+    return true;
+}
 
 const utf8Decoder = new TextDecoder("utf-8");
 
@@ -740,10 +829,10 @@ async function initRangeCache(remoteSegments, blockSize, pruneStale) {
 
     for (const raw of remoteSegments) {
         const segPath = String(raw.path || "");
-        const segUrl = String(raw.url || "");
+        const sha256 = String(raw.sha256 || "");
+        const segUrl = appendVersionParam(String(raw.url || ""), sha256);
         const size = Number(raw.size) || 0;
         const blocks = Number(raw.blocks) > 0 ? Number(raw.blocks) : Math.ceil(size / rangeBlockSize);
-        const sha256 = String(raw.sha256 || "");
         const slug = segmentSlug(segPath, sha256);
         const cacheName = `${slug}.cache`;
         const bitsName = `${slug}.bits`;
@@ -822,7 +911,8 @@ async function initRangeCache(remoteSegments, blockSize, pruneStale) {
             bitmap,
             lastAccess: new Float64Array(item.blocks),
             recentRing: [],
-            generation: 1
+            generation: 1,
+            etag: null
         };
         rangeSegments.push(seg);
         rangeSegmentByPath.set(seg.path, seg);
@@ -886,17 +976,38 @@ async function readOrFetchBlock(seg, blockIdx) {
         const resp = await fetch(seg.url, {
             headers: { Range: `bytes=${start}-${end}` }
         });
+        const respEtag = resp.headers.get("ETag") || resp.headers.get("Last-Modified") || null;
+        if (resp.status === 416 || resp.status === 404) {
+            throw makeCodedError("STALE_INDEX", `HTTP ${resp.status} fetching range bytes=${start}-${end} of ${seg.path} (remote index updated)`);
+        }
         let blockData;
         if (resp.status === 206) {
+            const cr = resp.headers.get("Content-Range") || "";
+            const totalMatch = /\/(\d+)\s*$/.exec(cr);
+            if (totalMatch && seg.size > 0) {
+                const remoteTotal = Number(totalMatch[1]);
+                if (Number.isFinite(remoteTotal) && remoteTotal !== seg.size) {
+                    throw makeCodedError("STALE_INDEX", `Remote segment ${seg.path} size changed (${remoteTotal} != ${seg.size})`);
+                }
+            }
+            if (respEtag) {
+                if (seg.etag && seg.etag !== respEtag) {
+                    throw makeCodedError("STALE_INDEX", `Remote segment ${seg.path} ETag changed mid-session`);
+                }
+                seg.etag = respEtag;
+            }
             const arr = new Uint8Array(await resp.arrayBuffer());
             if (arr.byteLength < expectedLen) {
-                throw makeCodedError("NETWORK_ERROR", `Short HTTP 206 read for ${seg.path} block #${blockIdx} (${arr.byteLength}/${expectedLen} B)`);
+                throw makeCodedError("STALE_INDEX", `Short HTTP 206 read for ${seg.path} block #${blockIdx} (${arr.byteLength}/${expectedLen} B)`);
             }
             blockData = arr.byteLength === expectedLen ? arr : arr.subarray(0, expectedLen);
         } else if (resp.status === 200) {
             const full = new Uint8Array(await resp.arrayBuffer());
+            if (seg.size > 0 && full.byteLength !== seg.size) {
+                throw makeCodedError("STALE_INDEX", `Remote segment ${seg.path} size changed (${full.byteLength} != ${seg.size})`);
+            }
             if (full.byteLength < start + expectedLen) {
-                throw makeCodedError("NETWORK_ERROR", `Short HTTP 200 read for ${seg.path} block #${blockIdx}`);
+                throw makeCodedError("STALE_INDEX", `Short HTTP 200 read for ${seg.path} block #${blockIdx}`);
             }
             blockData = full.subarray(start, start + expectedLen);
         } else {
@@ -1005,6 +1116,17 @@ async function handleHydrate(req) {
     const metaUrl = typeof req.metaUrl === "string" ? req.metaUrl.trim() : "";
     const metaSha256 = typeof req.metaSha256 === "string" ? req.metaSha256.trim() : "";
     const blockSize = Number(req.blockSize) > 0 ? Number(req.blockSize) : DEFAULT_BLOCK_SIZE;
+    const manifestUrl = typeof req.manifestUrl === "string" && req.manifestUrl.trim()
+        ? req.manifestUrl.trim()
+        : (lastHydrateContext?.manifestUrl || new URL("./release/manifest.json", self.location.href).href);
+
+    lastHydrateContext = {
+        store,
+        manifestUrl,
+        metaSha256,
+        packSha256: typeof req.sha256 === "string" ? req.sha256.trim() : "",
+        forceFullPack
+    };
 
     const opfsMount = await ensureMount(store);
 
@@ -1024,7 +1146,7 @@ async function handleHydrate(req) {
             await opfsMount.resetDir(DB_DIR);
 
             postMessage({ type: "progress", phase: "downloading", mode: "lazy-range", cached: false, loaded: 0, total: Number(req.metaBytes) || 0, files: 0 });
-            const response = await fetch(metaUrl);
+            const response = await fetch(appendVersionParam(metaUrl, metaSha256), { cache: "no-store" });
             if (!response.ok) {
                 throw makeCodedError("NETWORK_ERROR", `Failed to download index metadata pack (HTTP ${response.status})`);
             }
@@ -1271,7 +1393,15 @@ self.onmessage = e => {
                     if (!dbOpened) {
                         throw makeCodedError("WORKER_ERROR", "TreeDB database is not open");
                     }
-                    value = await callWasm(req);
+                    try {
+                        value = await callWasm(req);
+                    } catch (err) {
+                        if (isLikelyStaleIndexError(err) && await autoRehydrateFromManifest(err.message)) {
+                            value = await callWasm(req);
+                        } else {
+                            throw err;
+                        }
+                    }
                     break;
                 case "search":
                 case "module":
@@ -1283,7 +1413,17 @@ self.onmessage = e => {
                         throw makeCodedError("WORKER_ERROR", "TreeDB database is not open");
                     }
                     queryTelemetry = { hits: 0, misses: 0, netBytes: 0, recentBySeg: new Map() };
-                    const res = await callWasm(req);
+                    let res;
+                    try {
+                        res = await callWasm(req);
+                    } catch (err) {
+                        if (isLikelyStaleIndexError(err) && await autoRehydrateFromManifest(err.message)) {
+                            queryTelemetry = { hits: 0, misses: 0, netBytes: 0, recentBySeg: new Map() };
+                            res = await callWasm(req);
+                        } else {
+                            throw err;
+                        }
+                    }
                     if (cacheMode === "lazy-range") {
                         const tele = {
                             hits: queryTelemetry.hits,

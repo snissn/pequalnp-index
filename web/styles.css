@@ -3029,3 +3029,75 @@ body[data-app-state="ready"] .mini-opfs-strip {
     display: none;
   }
 }
+
+/* Content Type Switcher & Activity Cards (Open Gaps, Discussions, Pull Requests) */
+.content-type-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  align-items: center;
+}
+
+.content-type-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.content-type-tab:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.content-type-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.content-type-tab-count {
+  font-size: 0.76rem;
+  opacity: 0.82;
+}
+
+.pr-coverage-note {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.card-meta-line {
+  margin: 6px 0 4px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  font-family: var(--font-sans, inherit);
+}
+
+.badge--kind-gap {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.badge--kind-discussion {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+.badge--kind-pr {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
