@@ -1,0 +1,116 @@
+name: PEqualNP Proofs Index, Release & Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pequalnp-index-pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout snissn/frontier-math
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.0"
+          cache-dependency-path: tools/go.sum
+
+      - name: Run Go unit tests
+        working-directory: tools
+        run: |
+          go vet ./...
+          GOOS=js GOARCH=wasm go vet ./treedb-wasm
+          go test ./...
+
+      - name: Fetch frontier AI lab math repositories
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/fetch_sources.py repos.json /tmp/frontier_sources /tmp/sources_resolved.json
+
+      - name: Build unified multi-lab TreeDB index & packs
+        working-directory: tools
+        run: |
+          go build -trimpath -o /tmp/treedb-index ./treedb-index
+          mkdir -p /tmp/dist/data /tmp/dist/wasm
+          /tmp/treedb-index build \
+            --sources-json /tmp/sources_resolved.json \
+            --out /tmp/dist/data \
+            --commit "${GITHUB_SHA}" \
+            --max-pack-mb 750 \
+            --max-decls-per-file 10
+          /tmp/treedb-index verify --pack /tmp/dist/data/formal-papers-treedb.tar.gz --max-pack-mb 750
+
+      - name: Build slim TreeDB/readonly WASM (~5.1 MiB raw / 1.4 MiB gzip)
+        working-directory: tools
+        run: |
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o /tmp/dist/wasm/treedb.wasm ./treedb-wasm
+          GOROOT_DIR="$(go env GOROOT)"
+          if [ -f "${GOROOT_DIR}/lib/wasm/wasm_exec.js" ]; then
+            cp "${GOROOT_DIR}/lib/wasm/wasm_exec.js" /tmp/dist/wasm/wasm_exec.js
+          else
+            cp "${GOROOT_DIR}/misc/wasm/wasm_exec.js" /tmp/dist/wasm/wasm_exec.js
+          fi
+          ls -lh /tmp/dist/wasm/treedb.wasm
+
+      - name: Stage static site bundle
+        run: |
+          mkdir -p /tmp/site
+          cp -r web/* /tmp/site/
+          rm -rf /tmp/site/test
+          mkdir -p /tmp/site/wasm /tmp/site/release
+          cp /tmp/dist/wasm/treedb.wasm /tmp/site/wasm/
+          cp /tmp/dist/wasm/wasm_exec.js /tmp/site/wasm/
+          cp /tmp/dist/data/manifest.json /tmp/site/release/
+          cp /tmp/dist/data/formal-papers-meta.tar.gz /tmp/site/release/
+          cp -r /tmp/dist/data/segments /tmp/site/release/
+          cp /tmp/dist/data/SHA256SUMS /tmp/site/release/
+          du -sh /tmp/site /tmp/site/release /tmp/site/wasm
+
+      - name: Publish rolling GitHub Release (treedb-index-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="treedb-index-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              /tmp/dist/data/formal-papers-treedb.tar.gz \
+              /tmp/dist/data/formal-papers-meta.tar.gz \
+              /tmp/dist/data/manifest.json \
+              /tmp/dist/data/SHA256SUMS \
+              --clobber
+          else
+            gh release create "$TAG" \
+              /tmp/dist/data/formal-papers-treedb.tar.gz \
+              /tmp/dist/data/formal-papers-meta.tar.gz \
+              /tmp/dist/data/manifest.json \
+              /tmp/dist/data/SHA256SUMS \
+              --title "PEqualNP Proofs TreeDB Index (Latest)" \
+              --notes "Automated TreeDB WASM search index for open-goat/pequalnp-proofs."
+          fi
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

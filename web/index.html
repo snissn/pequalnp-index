@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P vs NP Lean 4 Proofs Index — Powered by TreeDB WASM</title>
+  <meta name="description" content="Instant zero-server search across machine-checked Lean 4 complexity-theory proofs from open-goat/pequalnp-proofs (pequalnp.com), powered by TreeDB WASM + OPFS.">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <script>
+    (function () {
+      var KEY = "treedb-theme";
+      var root = document.documentElement;
+      var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+      function getStored() {
+        try {
+          var v = localStorage.getItem(KEY);
+          if (v === "light" || v === "dark") return v;
+        } catch (_) {}
+        return null;
+      }
+      function systemTheme() {
+        return mq && mq.matches ? "dark" : "light";
+      }
+      function apply(theme) {
+        root.dataset.theme = theme;
+        root.style.colorScheme = theme;
+      }
+      apply(getStored() || systemTheme());
+      if (mq && mq.addEventListener) {
+        mq.addEventListener("change", function () {
+          if (!getStored()) {
+            apply(systemTheme());
+            window.dispatchEvent(new CustomEvent("treedb-theme-change", { detail: { theme: root.dataset.theme } }));
+          }
+        });
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K5V8HL2L"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+</head>
+<body data-app-state="booting">
+  <header class="site-header">
+    <div class="rail header-inner">
+      <div class="brand-group">
+        <a class="brand" href="https://treedb.dev" aria-label="TreeDB home">
+          <img class="brand-logo brand-logo--light" src="./treedb-logo-light.svg" width="32" height="32" alt="" aria-hidden="true">
+          <img class="brand-logo brand-logo--dark" src="./treedb-logo-dark.svg" width="32" height="32" alt="" aria-hidden="true">
+          <span class="brand-wordmark">Tree<span class="brand-wordmark-db">DB</span></span>
+        </a>
+        <span class="brand-sep" aria-hidden="true">&times;</span>
+        <a class="brand-sub" href="./" id="brand-reset" aria-label="P vs NP Proofs Index home">P vs NP Proofs</a>
+      </div>
+
+      <nav class="header-nav" aria-label="External links">
+        <a href="https://github.com/open-goat/pequalnp-proofs" target="_blank" rel="noopener noreferrer">Upstream Proofs</a>
+        <a href="https://pequalnp.com" target="_blank" rel="noopener noreferrer">pequalnp.com</a>
+        <a href="https://github.com/snissn/pequalnp-index" target="_blank" rel="noopener noreferrer">Index Repo</a>
+        <a href="https://treedb.dev" target="_blank" rel="noopener noreferrer">treedb.dev</a>
+      </nav>
+
+      <div class="header-status">
+        <span id="status-pill" class="status-pill status-pill--syncing tabular" role="status" aria-live="polite">Initializing&hellip;</span>
+        <button id="opfs-inspector-btn" class="tactile-btn tactile-btn--secondary tactile-btn--sm opfs-trigger-btn" type="button" aria-haspopup="dialog" aria-controls="opfs-modal" title="Inspect browser OPFS block cache and live HTTP Range piece map">
+          <span class="opfs-trigger-dot" aria-hidden="true"></span>
+          <span id="opfs-btn-label" class="tabular">OPFS Inspector</span>
+        </button>
+        <button id="resync-btn" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button" title="Clear browser OPFS cache and re-download the latest TreeDB index pack">Re-sync</button>
+        <button id="theme-toggle-btn" class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode">
+          <svg class="theme-icon theme-icon--sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/>
+            <path d="M12 20v2"/>
+            <path d="m4.93 4.93 1.41 1.41"/>
+            <path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/>
+            <path d="M20 12h2"/>
+            <path d="m6.34 17.66-1.41 1.41"/>
+            <path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+          <svg class="theme-icon theme-icon--moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="mini-opfs-strip" class="mini-opfs-strip" aria-label="Live OPFS piece map and range telemetry">
+    <div class="rail mini-opfs-inner">
+      <span class="mini-opfs-tag" title="TreeDB OPFS 128 KiB block cache">
+        <span id="mini-opfs-dot" class="mini-opfs-dot" aria-hidden="true"></span>
+        <span>OPFS</span>
+      </span>
+      <div class="mini-piece-wrap" title="Live OPFS segment piece map (green = cached, indigo = touched by latest query, ivory = remote)">
+        <canvas id="mini-piece-bar" class="mini-piece-bar" height="14" aria-label="Live OPFS segment piece map"></canvas>
+      </div>
+      <span id="mini-opfs-readout" class="mini-opfs-readout tabular">Initializing OPFS&hellip;</span>
+      <button id="mini-opfs-inspect-btn" class="tactile-btn tactile-btn--secondary tactile-btn--xs mini-opfs-btn" type="button" aria-haspopup="dialog" aria-controls="opfs-modal">Inspect / Clear &#8599;</button>
+    </div>
+  </div>
+
+  <main>
+    <section class="search-band" aria-label="Search PaperLib declarations">
+      <div class="rail search-band-inner">
+        <div class="scholar-head">
+          <div class="scholar-head-copy">
+            <h1 class="hero-title">P vs NP Lean 4 Proofs</h1>
+            <p class="hero-sub">Machine-checked Lean 4 complexity-theory lemmas &amp; gaps from <code>open-goat/pequalnp-proofs</code> &mdash; running locally in TreeDB <code>js/wasm</code>.</p>
+          </div>
+          <div id="stat-tray" class="stat-tray" hidden aria-label="Corpus summary">
+            <button id="stat-btn-decls" class="stat-pill" type="button" title="Browse all indexed Lean 4 declarations">
+              <strong id="stat-decls" class="tabular">&mdash;</strong>
+              <span>decls</span>
+            </button>
+            <button id="stat-btn-files" class="stat-pill" type="button" title="Browse declarations across all Lean 4 files">
+              <strong id="stat-files" class="tabular">&mdash;</strong>
+              <span>files</span>
+            </button>
+            <button id="stat-btn-areas" class="stat-pill" type="button" title="Jump to the Mathematical Areas Atlas">
+              <strong id="stat-areas" class="tabular">&mdash;</strong>
+              <span>areas</span>
+            </button>
+            <button id="stat-btn-megas" class="stat-pill" type="button" title="Filter to all megatheorems and @[megatheorem_corollary] declarations">
+              <strong id="stat-megas" class="tabular">&mdash;</strong>
+              <span>megatheorems</span>
+            </button>
+            <span class="stat-commit-wrap">
+              <a id="stat-commit" class="link-action tabular" href="https://github.com/snissn/pequalnp-index" target="_blank" rel="noopener noreferrer">&mdash;</a>
+              <span class="stat-dot" aria-hidden="true">&middot;</span>
+              <a id="stat-release" class="link-action" href="https://github.com/snissn/pequalnp-index/releases/tag/treedb-index-latest" target="_blank" rel="noopener noreferrer">Release</a>
+            </span>
+          </div>
+        </div>
+
+        <form class="search-form" id="search-form" role="search" autocomplete="off">
+          <div class="search-row">
+            <div class="search-input-wrap">
+              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7.5"/>
+                <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"/>
+              </svg>
+              <input
+                id="search-input"
+                class="search-input"
+                type="search"
+                name="q"
+                placeholder="Search theorems, definitions, modules, authors, or citations&hellip;"
+                aria-label="Search Lean 4 declarations"
+                spellcheck="false"
+                autocomplete="off"
+                disabled
+              >
+              <button id="search-clear" class="search-clear" type="button" aria-label="Clear search" hidden>&times;</button>
+              <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+            </div>
+          </div>
+        </form>
+
+        <div class="example-row" aria-label="Example queries">
+          <span class="example-label">Try:</span>
+          <button class="chip-btn" type="button" data-example="circuit">circuit</button>
+          <button class="chip-btn" type="button" data-example="GCT">GCT</button>
+          <button class="chip-btn" type="button" data-example="proof complexity">proof complexity</button>
+          <button class="chip-btn" type="button" data-example="meta complexity">meta complexity</button>
+          <button class="chip-btn" type="button" data-example="Outside">Outside</button>
+          <button class="chip-btn" type="button" data-example="Defs">Defs</button>
+        </div>
+
+        <div id="hydration-panel" class="hydration-panel" role="status" aria-live="polite">
+          <div class="hydration-head">
+            <span id="hydration-label" class="hydration-label">Loading index manifest&hellip;</span>
+            <span id="hydration-meta" class="hydration-meta tabular"></span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="hydration-bar" class="progress-fill" style="width: 6%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="error-banner" class="rail error-banner-wrap" hidden role="alert">
+      <div class="tactile-card error-banner">
+        <div class="error-banner-body">
+          <p class="eyebrow error-eyebrow" id="error-code">INDEX ERROR</p>
+          <h2 id="error-title" class="error-title">Unable to initialize TreeDB OPFS index</h2>
+          <p id="error-message" class="error-message"></p>
+        </div>
+        <div class="error-actions">
+          <button id="error-retry-btn" class="tactile-btn tactile-btn--primary tactile-btn--sm" type="button">Retry</button>
+          <button id="error-clear-btn" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button">Clear OPFS Cache</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="rail workspace" aria-label="Search filters and results">
+      <aside id="facet-rail" class="facet-rail" aria-label="Search filters">
+        <div class="tactile-card facet-card">
+          <div class="facet-card-head">
+            <h2 class="facet-heading">Filters</h2>
+            <button id="reset-filters-btn" class="link-reset" type="button" hidden>Reset all</button>
+          </div>
+
+          <div id="lab-facet-group" class="facet-group" hidden>
+            <span class="facet-group-label">AI Lab</span>
+            <div id="lab-facets" class="kind-chips" role="group" aria-label="Filter by AI laboratory"></div>
+          </div>
+
+          <div class="facet-group">
+            <span class="facet-group-label">Quick filters</span>
+            <label class="toggle-row" title="Includes both direct megatheorems and @[megatheorem_corollary] declarations">
+              <input id="toggle-mega" type="checkbox">
+              <span class="toggle-text">Megatheorems only</span>
+              <span id="count-mega" class="facet-count tabular">0</span>
+            </label>
+            <label id="toggle-carriers-row" class="toggle-row" hidden>
+              <input id="toggle-carriers" type="checkbox">
+              <span class="toggle-text">Carriers only</span>
+              <span id="count-carriers" class="facet-count tabular">0</span>
+            </label>
+          </div>
+
+          <div class="facet-group">
+            <span class="facet-group-label">Mathematical areas</span>
+            <div id="area-facets" class="area-list" role="group" aria-label="Filter by mathematical area"></div>
+          </div>
+
+          <div class="facet-group">
+            <span class="facet-group-label">Declaration kind</span>
+            <div id="kind-facets" class="kind-chips" role="group" aria-label="Filter by declaration kind"></div>
+          </div>
+
+          <div class="facet-group">
+            <label class="facet-group-label" for="sort-select">Sort order</label>
+            <select id="sort-select" class="tactile-select">
+              <option value="relevance">Relevance</option>
+              <option value="name">Name (A&ndash;Z)</option>
+              <option value="area">Mathematical Area</option>
+            </select>
+          </div>
+        </div>
+      </aside>
+
+      <div class="results-col">
+        <!-- Atlas of PaperLib Landing View -->
+        <section id="atlas-view" class="atlas-view" aria-label="Atlas of PaperLib" hidden>
+          <div id="atlas-spotlight-section" class="atlas-section" hidden>
+            <div class="atlas-section-head">
+              <div>
+                <p class="eyebrow">CURATED LANDMARKS</p>
+                <h2 class="atlas-heading">Spotlight Megatheorems</h2>
+              </div>
+              <button id="atlas-browse-megas-btn" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button">Browse all megatheorems &rarr;</button>
+            </div>
+            <div id="atlas-spotlight-grid" class="spotlight-grid"></div>
+          </div>
+
+          <div id="atlas-areas-section" class="atlas-section">
+            <div class="atlas-section-head">
+              <div>
+                <p class="eyebrow">ATLAS OF PAPERLIB</p>
+                <h2 class="atlas-heading">30 Mathematical Areas</h2>
+              </div>
+              <span id="atlas-areas-summary" class="atlas-summary tabular"></span>
+            </div>
+            <div id="atlas-areas-grid" class="atlas-grid"></div>
+          </div>
+        </section>
+
+        <!-- Interactive Area Room -->
+        <section id="area-room" class="area-room" aria-label="Mathematical Area Room" hidden>
+          <div class="tactile-card area-dossier">
+            <nav id="area-breadcrumb" class="area-breadcrumb" aria-label="Area navigation"></nav>
+            <div class="area-dossier-head">
+              <div>
+                <h2 id="area-title" class="area-title"></h2>
+                <p id="area-description" class="area-description"></p>
+              </div>
+              <div id="area-kpis" class="area-kpis tabular"></div>
+            </div>
+            <div id="area-subtopics-strip" class="subtopics-strip" role="group" aria-label="Filter by L2 subtopic hub"></div>
+            <div id="area-room-tabs" class="room-tabs" role="tablist" aria-label="Area Room sections"></div>
+          </div>
+
+          <div id="area-room-body" class="area-room-body"></div>
+        </section>
+
+        <!-- Search / Declaration Feed View -->
+        <div id="feed-view" class="feed-view">
+          <div class="results-toolbar">
+            <div class="results-summary">
+              <strong id="results-count" class="tabular">Waiting for index&hellip;</strong>
+              <span id="results-timing" class="results-timing tabular"></span>
+            </div>
+            <div class="results-toolbar-right">
+              <div id="active-filter-pills" class="active-pills"></div>
+              <button id="mobile-filter-toggle" class="tactile-btn tactile-btn--secondary tactile-btn--sm mobile-only" type="button" aria-expanded="false" aria-controls="facet-rail">Filters</button>
+            </div>
+          </div>
+
+          <div id="results-list" class="results-list" role="listbox" aria-label="Matching Lean 4 declarations"></div>
+
+          <div id="empty-state" class="tactile-card empty-state" hidden>
+            <h3>No matching declarations</h3>
+            <p>Try broadening your query, removing a facet filter, or searching by short symbol name.</p>
+            <button id="empty-clear-btn" class="tactile-btn tactile-btn--primary tactile-btn--sm" type="button">Clear search &amp; filters</button>
+          </div>
+
+          <div id="load-more-wrap" class="load-more-wrap" hidden>
+            <button id="load-more-btn" class="tactile-btn tactile-btn--secondary" type="button">Load more declarations</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail footer-inner">
+      <span>Powered by <a class="link-action" href="https://treedb.dev" target="_blank" rel="noopener noreferrer">TreeDB</a> (<code>js/wasm</code> + OPFS) &middot; Zero server-side queries</span>
+      <span class="footer-shortcuts">Keys: <kbd>/</kbd> search &middot; <kbd>r</kbd> surprise &middot; <kbd>&uarr;</kbd><kbd>&darr;</kbd> select &middot; <kbd>Enter</kbd> inspect &middot; <kbd>Esc</kbd> close</span>
+    </div>
+  </footer>
+
+  <!-- Interactive Detail Inspector & Paper Dossier Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="inspector-drawer" class="inspector-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" data-drawer-mode="decl" hidden>
+    <div class="drawer-header">
+      <div class="drawer-header-meta">
+        <div class="drawer-top-controls">
+          <button id="drawer-back-paper-btn" class="tactile-btn tactile-btn--secondary tactile-btn--xs" type="button" hidden>&larr; Back to Paper</button>
+          <div id="drawer-badges" class="card-badges"></div>
+        </div>
+        <h2 id="drawer-title" class="drawer-title"></h2>
+        <p id="drawer-breadcrumb" class="drawer-breadcrumb"></p>
+      </div>
+      <div class="drawer-header-actions">
+        <button id="drawer-close" class="tactile-btn tactile-btn--secondary tactile-btn--sm drawer-close" type="button" aria-label="Close inspector">Esc &times;</button>
+      </div>
+    </div>
+
+    <div id="drawer-random-bar" class="drawer-random-bar" hidden>
+      <span id="drawer-random-meta" class="drawer-random-meta tabular"></span>
+      <button id="drawer-next-random-btn" class="tactile-btn tactile-btn--indigo tactile-btn--sm" type="button">Next Random Megatheorem (r) &rarr;</button>
+    </div>
+
+    <div id="drawer-decl-body" class="drawer-body">
+      <div class="drawer-actions-bar">
+        <div class="import-snippet">
+          <code id="drawer-import-code"></code>
+          <button id="drawer-copy-import" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button">Copy import</button>
+        </div>
+        <a id="drawer-github-link" class="tactile-btn tactile-btn--primary tactile-btn--sm" href="#" target="_blank" rel="noopener noreferrer">Open on GitHub &rarr;</a>
+      </div>
+
+      <section class="drawer-section" id="drawer-sig-section">
+        <h3 class="drawer-section-title">Lean 4 Signature</h3>
+        <pre class="code-panel"><code id="drawer-signature"></code></pre>
+      </section>
+
+      <section class="drawer-section" id="drawer-doc-section" hidden>
+        <h3 class="drawer-section-title">Documentation</h3>
+        <div id="drawer-docstring" class="docstring-box"></div>
+      </section>
+
+      <section class="drawer-section" id="drawer-refs-section" hidden>
+        <h3 class="drawer-section-title">Literature Citations</h3>
+        <ul id="drawer-refs-list" class="refs-list"></ul>
+      </section>
+
+      <section class="drawer-section" id="drawer-source-section">
+        <div class="drawer-section-head">
+          <h3 class="drawer-section-title">Lean 4 Source Context</h3>
+          <span id="drawer-source-file" class="drawer-source-file tabular"></span>
+        </div>
+        <div id="drawer-source-status" class="source-status">Loading source from GitHub&hellip;</div>
+        <div id="drawer-source-code" class="source-viewer" hidden></div>
+      </section>
+
+      <section class="drawer-section" id="drawer-siblings-section">
+        <div class="drawer-section-head">
+          <h3 class="drawer-section-title">Module Declarations</h3>
+          <span id="drawer-siblings-count" class="facet-count tabular"></span>
+        </div>
+        <div id="drawer-siblings-list" class="siblings-list"></div>
+      </section>
+    </div>
+
+    <div id="drawer-paper-body" class="drawer-body" hidden>
+      <div class="paper-dossier-meta-bar">
+        <div id="paper-dossier-kpis" class="paper-dossier-kpis tabular"></div>
+        <a id="paper-dossier-ext-link" class="tactile-btn tactile-btn--primary tactile-btn--sm" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Paper &#8599;</a>
+      </div>
+
+      <section class="drawer-section" id="paper-modules-section" hidden>
+        <div class="drawer-section-head">
+          <h3 class="drawer-section-title">Formalized Modules</h3>
+          <span id="paper-modules-count" class="facet-count tabular"></span>
+        </div>
+        <div id="paper-modules-list" class="paper-modules-list"></div>
+      </section>
+
+      <section class="drawer-section" id="paper-spine-section">
+        <div class="drawer-section-head">
+          <h3 class="drawer-section-title">Formalized Theorem Spine</h3>
+          <span id="paper-spine-count" class="facet-count tabular"></span>
+        </div>
+        <div id="paper-spine-status" class="source-status" hidden>Loading formalized declarations&hellip;</div>
+        <div id="paper-spine-list" class="paper-spine-list"></div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- OPFS Storage & Live Piece-Map Inspector Modal -->
+  <div id="opfs-backdrop" class="opfs-backdrop" hidden></div>
+  <section id="opfs-modal" class="opfs-modal tactile-card" role="dialog" aria-modal="true" aria-labelledby="opfs-modal-title" hidden>
+    <div class="opfs-modal-header">
+      <div class="opfs-modal-header-meta">
+        <p id="opfs-mode-eyebrow" class="eyebrow opfs-eyebrow">OPFS STORAGE &middot; INDEX-LOCAL, LOG-REMOTE</p>
+        <h2 id="opfs-modal-title" class="opfs-modal-title">OPFS Storage &amp; Live Piece Map</h2>
+      </div>
+      <button id="opfs-close" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button" aria-label="Close OPFS Inspector">Esc &times;</button>
+    </div>
+
+    <div class="opfs-modal-body">
+      <div class="opfs-kpi-grid" aria-label="OPFS cache metrics">
+        <div class="opfs-kpi-cell">
+          <span class="opfs-kpi-label">OPFS Cached</span>
+          <strong id="opfs-kpi-cached" class="opfs-kpi-val tabular">&mdash;</strong>
+          <span id="opfs-kpi-cached-sub" class="opfs-kpi-sub tabular">Waiting for index&hellip;</span>
+        </div>
+        <div class="opfs-kpi-cell">
+          <span class="opfs-kpi-label">Block Hit Rate</span>
+          <strong id="opfs-kpi-hitrate" class="opfs-kpi-val tabular">&mdash;</strong>
+          <span id="opfs-kpi-hitrate-sub" class="opfs-kpi-sub tabular">0 hits / 0 fetches</span>
+        </div>
+        <div class="opfs-kpi-cell">
+          <span class="opfs-kpi-label">Network Downloaded</span>
+          <strong id="opfs-kpi-net" class="opfs-kpi-val tabular">0 B</strong>
+          <span id="opfs-kpi-net-sub" class="opfs-kpi-sub tabular">0 HTTP 206</span>
+        </div>
+        <div class="opfs-kpi-cell">
+          <span class="opfs-kpi-label">Origin Quota</span>
+          <strong id="opfs-kpi-quota" class="opfs-kpi-val tabular">&mdash;</strong>
+          <span id="opfs-kpi-quota-sub" class="opfs-kpi-sub tabular">Estimating&hellip;</span>
+        </div>
+      </div>
+
+      <section class="opfs-section" aria-label="BitTorrent-style segment piece map">
+        <div class="opfs-section-head">
+          <h3 class="drawer-section-title">Segment Piece Map</h3>
+          <div class="piece-legend" aria-label="Piece map legend">
+            <span class="legend-item"><span class="legend-swatch legend-swatch--cached" aria-hidden="true"></span>Cached in OPFS</span>
+            <span class="legend-item"><span class="legend-swatch legend-swatch--recent" aria-hidden="true"></span>Active / Recent</span>
+            <span class="legend-item"><span class="legend-swatch legend-swatch--remote" aria-hidden="true"></span>Remote (Unfetched)</span>
+            <span id="opfs-block-size-label" class="legend-meta tabular">&middot; 128 KiB blocks</span>
+          </div>
+        </div>
+        <div id="opfs-segments" class="opfs-segments"></div>
+      </section>
+
+      <div class="opfs-toolbar" role="group" aria-label="Selective OPFS cache cleanup">
+        <div class="opfs-toolbar-group">
+          <button id="opfs-evict-coldest-btn" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button" title="Evict the least-recently-accessed 50% of cached value-log blocks">Evict Coldest 50%</button>
+          <button id="opfs-clear-vlog-btn" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button" title="Clear all cached value-log blocks while keeping index.db local in OPFS">Clear Value-Log Cache</button>
+        </div>
+        <button id="opfs-wipe-all-btn" class="tactile-btn tactile-btn--danger-outline tactile-btn--sm" type="button" title="Wipe all OPFS data (index.db + block cache) and re-sync from scratch">Wipe All OPFS &amp; Re-sync</button>
+      </div>
+
+      <section class="opfs-section" aria-label="Live HTTP Range I/O feed">
+        <div class="opfs-section-head">
+          <h3 class="drawer-section-title">Live Range I/O Feed</h3>
+          <span id="opfs-io-count" class="facet-count tabular">0 events</span>
+        </div>
+        <div class="opfs-io-wrap">
+          <table class="opfs-io-table" id="opfs-io-table">
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Segment</th>
+                <th scope="col">Block</th>
+                <th scope="col">Byte Range</th>
+                <th scope="col">Source</th>
+                <th scope="col" class="col-num">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="opfs-io-tbody">
+              <tr class="opfs-io-empty">
+                <td colspan="6">No range reads yet &mdash; run a search to watch live 128 KiB block I/O.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </section>
+  <div id="opfs-piece-tooltip" class="piece-tooltip tabular" role="tooltip" hidden></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pequalnp-treedb-dev",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "routes": [
+    {
+      "pattern": "pequalnp.treedb.dev",
+      "custom_domain": true
+    }
+  ]
+}

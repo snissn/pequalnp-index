@@ -1,0 +1,15 @@
+{
+  "title": "P vs NP Lean 4 Proofs",
+  "description": "Machine-checked Lean 4 complexity-theory proofs from open-goat/pequalnp-proofs (pequalnp.com).",
+  "sources": [
+    {
+      "id": "pequalnp-proofs",
+      "lab": "PEqualNP",
+      "repo": "open-goat/pequalnp-proofs",
+      "branch": "main",
+      "mode": "pequalnp",
+      "description": "Lean 4 proofs from the public AI attempt at P vs NP (pequalnp.com)"
+    }
+  ],
+  "orgs": []
+}
