@@ -21,6 +21,8 @@ func main() {
 	switch os.Args[1] {
 	case "build":
 		err = runBuild(os.Args[2:])
+	case "embed-import":
+		err = runEmbedImport(os.Args[2:])
 	case "verify":
 		err = runVerify(os.Args[2:])
 	case "query":
@@ -53,11 +55,16 @@ func runBuild(args []string) error {
 	commitSHA := fs.String("commit", "", "git commit SHA to stamp in manifest")
 	maxPackMB := fs.Int("max-pack-mb", searchdb.DefaultMaxPackMB, "maximum compressed pack size in MiB")
 	maxDeclsPerFile := fs.Int("max-decls-per-file", 0, "optional cap on declarations indexed per file (0 = unlimited; landmarks always kept)")
+	semanticDocsOut := fs.String("semantic-docs-out", "", "optional output path for semantic_docs.jsonl")
+	noPack := fs.Bool("no-pack", false, "leave --work-dir unpacked (for running embed-import before packing)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *outDir == "" {
-		return errors.New("--out is required")
+	if !*noPack && *outDir == "" {
+		return errors.New("--out is required unless --no-pack is set")
+	}
+	if *noPack && *workDir == "" {
+		return errors.New("--work-dir is required when --no-pack is set")
 	}
 
 	scratch := *workDir
@@ -92,9 +99,15 @@ func runBuild(args []string) error {
 		WorkDir:         scratch,
 		CommitSHA:       *commitSHA,
 		MaxDeclsPerFile: *maxDeclsPerFile,
+		SemanticDocsOut: *semanticDocsOut,
 	})
 	if err != nil {
 		return err
+	}
+	if *noPack {
+		fmt.Fprintf(os.Stderr, "built unpacked TreeDB in %s (%s): files=%d decls=%d mega=%d\n",
+			scratch, time.Since(start).Round(time.Millisecond), manifest.TotalFiles, manifest.TotalDecls, manifest.MegatheoremCount)
+		return nil
 	}
 	packed, err := searchdb.PackDir(scratch, *outDir, manifest, *maxPackMB)
 	if err != nil {
@@ -112,6 +125,47 @@ func runBuild(args []string) error {
 		packed.PackBytes,
 		float64(packed.PackBytes)/(1024*1024),
 	)
+	return nil
+}
+
+func runEmbedImport(args []string) error {
+	fs := flag.NewFlagSet("embed-import", flag.ContinueOnError)
+	workDir := fs.String("work-dir", "", "writable TreeDB directory produced by build --no-pack")
+	vocabBin := fs.String("vocab-bin", "", "path to potion_vocab.bin")
+	docsBin := fs.String("docs-bin", "", "path to doc_vectors.bin")
+	modelName := fs.String("model", "minishlab/potion-base-8M", "embedding model identifier")
+	outDir := fs.String("out", "", "optional output directory to pack after importing vectors")
+	maxPackMB := fs.Int("max-pack-mb", searchdb.DefaultMaxPackMB, "maximum compressed pack size in MiB")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *workDir == "" || *vocabBin == "" || *docsBin == "" {
+		return errors.New("--work-dir, --vocab-bin, and --docs-bin are required")
+	}
+	start := time.Now()
+	meta, err := searchdb.IngestPotionVectors(*workDir, *vocabBin, *docsBin, *modelName)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "imported vectors in %s: model=%s dims=%d docs=%d chunks=%d\n",
+		time.Since(start).Round(time.Millisecond), meta.Model, meta.Dims, meta.Count, meta.Chunks)
+	if *outDir == "" {
+		return nil
+	}
+	eng, err := searchdb.OpenEngine(*workDir)
+	if err != nil {
+		return fmt.Errorf("reopen for manifest: %w", err)
+	}
+	manifest := eng.Manifest()
+	_ = eng.Close()
+	packed, err := searchdb.PackDir(*workDir, *outDir, &manifest, *maxPackMB)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "packed %s: files=%d decls=%d index.db=%dB pack=%dB (%.2f MiB)\n",
+		filepath.Join(*outDir, packed.PackFile),
+		packed.TotalFiles, packed.TotalDecls, packed.IndexDBBytes, packed.PackBytes,
+		float64(packed.PackBytes)/(1024*1024))
 	return nil
 }
 

@@ -129,10 +129,11 @@ type Facets struct {
 
 // SearchResult is returned by Engine.Search.
 type SearchResult struct {
-	Hits      []DeclRecord `json:"hits"`
-	Total     int          `json:"total"`
-	Facets    Facets       `json:"facets"`
-	ElapsedMs float64      `json:"elapsedMs"`
+	Hits       []DeclRecord `json:"hits"`
+	Total      int          `json:"total"`
+	Facets     Facets       `json:"facets"`
+	ElapsedMs  float64      `json:"elapsedMs"`
+	SearchMode string       `json:"searchMode,omitempty"` // "lexical" | "hybrid" | "semantic"
 }
 
 // StatsResult is returned by Engine.Stats.

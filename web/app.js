@@ -180,6 +180,7 @@
     total: 0,
     facets: null,
     lastElapsedMs: null,
+    lastSearchMode: "lexical",
     lastOpElapsedMs: null,
     lastOpTele: null,
     selectedIndex: -1,
@@ -933,6 +934,7 @@
       state.total = typeof res?.total === "number" ? res.total : hits.length;
       state.facets = res?.facets || null;
       state.lastElapsedMs = elapsedMs;
+      state.lastSearchMode = res?.searchMode || "lexical";
       state.lastRangeTelemetry = res?.rangeTelemetry || null;
       state.hits = resetOffset ? hits : state.hits.concat(hits);
 
@@ -1289,7 +1291,12 @@
 
   function formatTimingLine() {
     if (state.lastElapsedMs === null) return "";
-    const base = `in ${formatMs(state.lastElapsedMs)} \u00b7 TreeDB WASM`;
+    const modeTag = state.lastSearchMode === "hybrid"
+      ? "Hybrid (Lexical + Potion-8M)"
+      : state.lastSearchMode === "semantic"
+        ? "Semantic (Potion-8M Vector)"
+        : "TreeDB WASM";
+    const base = `in ${formatMs(state.lastElapsedMs)} \u00b7 ${modeTag}`;
     if (state.cacheMode !== "lazy-range") {
       return `${base} OPFS`;
     }

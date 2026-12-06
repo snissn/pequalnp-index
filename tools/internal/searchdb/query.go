@@ -45,6 +45,10 @@ type Engine struct {
 	carrierSet   map[uint32]struct{}
 	modRefsCache map[string][]leanparse.Ref
 	atlas        *AtlasData
+
+	vecChecked bool
+	vecMeta    *VectorMeta
+	vecChunks  []vecDocChunk
 }
 
 // OpenEngine opens dir in read-only mode and initializes an Engine.
@@ -294,6 +298,7 @@ func (e *Engine) Search(q SearchQuery) (SearchResult, error) {
 	// Collect term posting lists (with bounded prefix expansion on the last term).
 	var exactLastSet map[uint32]struct{}
 	termLists := make([][]uint32, 0, len(terms))
+	lexicalMiss := false
 	for i, term := range terms {
 		var ids []uint32
 		var err error
@@ -316,7 +321,8 @@ func (e *Engine) Search(q SearchQuery) (SearchResult, error) {
 			}
 		}
 		if len(ids) == 0 {
-			return emptyResult(start), nil
+			lexicalMiss = true
+			break
 		}
 		termLists = append(termLists, ids)
 	}
@@ -393,13 +399,89 @@ func (e *Engine) Search(q SearchQuery) (SearchResult, error) {
 	)
 
 	// Intersect smallest lists first.
-	candidates, _ := intersectAllLists(allLists)
+	var candidates []uint32
+	if !lexicalMiss {
+		candidates, _ = intersectAllLists(allLists)
+	}
+
+	// Hybrid / Semantic vector retrieval via TreeDB-native Potion-8M int8 index.
+	// Trigger when user entered a conceptual multi-word query or when lexical
+	// search returned fewer than 10 matches.
+	searchMode := "lexical"
+	var vecRankBoost map[uint32]float64
+	if len(terms) > 0 && (len(candidates) < 10 || len(terms) >= 2) {
+		var allowedSet map[uint32]struct{}
+		filterOnlyLists := make([][]uint32, 0, 5)
+		if labFilter != nil {
+			filterOnlyLists = append(filterOnlyLists, labFilter)
+		}
+		if areaFilter != nil {
+			filterOnlyLists = append(filterOnlyLists, areaFilter)
+			if subareaFilter != nil {
+				filterOnlyLists = append(filterOnlyLists, subareaFilter)
+			}
+		}
+		if kindFilter != nil {
+			filterOnlyLists = append(filterOnlyLists, kindFilter)
+		}
+		if megaFilter != nil {
+			filterOnlyLists = append(filterOnlyLists, megaFilter)
+		}
+		if carrierFilter != nil {
+			filterOnlyLists = append(filterOnlyLists, carrierFilter)
+		}
+		if len(filterOnlyLists) > 0 {
+			allowedIDs, _ := intersectAllLists(filterOnlyLists)
+			if len(allowedIDs) > 0 {
+				allowedSet = make(map[uint32]struct{}, len(allowedIDs))
+				for _, id := range allowedIDs {
+					allowedSet[id] = struct{}{}
+				}
+			}
+		}
+		if len(filterOnlyLists) == 0 || allowedSet != nil {
+			vecHits, vErr := e.vectorSearch(terms, allowedSet, 80)
+			if vErr == nil && len(vecHits) > 0 {
+				vecRankBoost = make(map[uint32]float64, len(vecHits))
+				if len(candidates) == 0 {
+					searchMode = "semantic"
+					candidates = make([]uint32, 0, len(vecHits))
+					for rank, vh := range vecHits {
+						candidates = append(candidates, vh.id)
+						vecRankBoost[vh.id] = 40.0*float64(vh.score) + 60.0/float64(60+rank+1)
+					}
+					facets = e.computeDisjunctiveFacets(
+						buildLists(false, true, true, true, true),
+						buildLists(true, false, true, true, true),
+						buildLists(true, true, false, true, true),
+						buildLists(true, true, true, false, true),
+						buildLists(true, true, true, true, false),
+					)
+				} else {
+					searchMode = "hybrid"
+					seen := make(map[uint32]struct{}, len(candidates))
+					for _, id := range candidates {
+						seen[id] = struct{}{}
+					}
+					for rank, vh := range vecHits {
+						vecRankBoost[vh.id] = 25.0*float64(vh.score) + 60.0/float64(60+rank+1)
+						if _, exists := seen[vh.id]; !exists {
+							candidates = append(candidates, vh.id)
+							seen[vh.id] = struct{}{}
+						}
+					}
+				}
+			}
+		}
+	}
+
 	if len(candidates) == 0 {
 		return SearchResult{
-			Hits:      []DeclRecord{},
-			Total:     0,
-			Facets:    facets,
-			ElapsedMs: elapsedMs(start),
+			Hits:       []DeclRecord{},
+			Total:      0,
+			Facets:     facets,
+			ElapsedMs:  elapsedMs(start),
+			SearchMode: searchMode,
 		}, nil
 	}
 
@@ -492,6 +574,11 @@ func (e *Engine) Search(q SearchQuery) (SearchResult, error) {
 		if _, ok := e.carrierSet[id]; ok {
 			score += 1.5
 		}
+		if vecRankBoost != nil {
+			if vb, ok := vecRankBoost[id]; ok {
+				score += vb
+			}
+		}
 		hydrated = append(hydrated, scoredDecl{rec: rec, score: score})
 	}
 
@@ -542,10 +629,11 @@ func (e *Engine) Search(q SearchQuery) (SearchResult, error) {
 		return SearchResult{}, err
 	}
 	return SearchResult{
-		Hits:      hits,
-		Total:     total,
-		Facets:    facets,
-		ElapsedMs: elapsedMs(start),
+		Hits:       hits,
+		Total:      total,
+		Facets:     facets,
+		ElapsedMs:  elapsedMs(start),
+		SearchMode: searchMode,
 	}, nil
 }
 
