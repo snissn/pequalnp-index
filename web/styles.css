@@ -3238,3 +3238,27 @@ html, body {
   box-shadow: 3px 3px 0 0 var(--shadow-ink);
   padding: 18px;
 }
+
+/* Flat Crisp Chips/Pills (No Drop Shadow) — keep drop shadows on Cards & Action Buttons */
+.facet-chip,
+.chip-btn,
+.stat-pill,
+.content-type-tab,
+.room-tab {
+  border: 1px solid var(--border-ink) !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  padding: 3px 9px !important;
+}
+
+.facet-chip {
+  background: var(--bg-secondary) !important;
+  color: var(--text) !important;
+}
+
+.facet-chip.is-active,
+.content-type-tab.is-active,
+.room-tab.active {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
