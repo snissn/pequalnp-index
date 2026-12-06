@@ -1146,16 +1146,17 @@ async function handleHydrate(req) {
             await opfsMount.resetDir(DB_DIR);
 
             postMessage({ type: "progress", phase: "downloading", mode: "lazy-range", cached: false, loaded: 0, total: Number(req.metaBytes) || 0, files: 0 });
-            const response = await fetch(appendVersionParam(metaUrl, metaSha256), { cache: "no-store" });
+            let fetchMetaUrl = appendVersionParam(metaUrl, metaSha256);
+            if (req._retriedOpen) {
+                fetchMetaUrl += (fetchMetaUrl.includes("?") ? "&" : "?") + "t=" + Date.now();
+            }
+            const response = await fetch(fetchMetaUrl, { cache: "no-store" });
             if (!response.ok) {
                 throw makeCodedError("NETWORK_ERROR", `Failed to download index metadata pack (HTTP ${response.status})`);
             }
             await extractTarGzToOPFS(response, opfsMount, DB_DIR, progress => {
                 postMessage({ type: "progress", mode: "lazy-range", ...progress });
             });
-            if (metaSha256) {
-                await opfsMount.writeMarker(META_MARKER_PATH, metaSha256);
-            }
         }
 
         // Open sync access handles for all remote segments, preserving cached blocks on reload
@@ -1170,11 +1171,26 @@ async function handleHydrate(req) {
             await callWasm({ op: "close" }).catch(() => {});
             dbOpened = false;
         }
-        const openRes = await callWasm({
-            op: "open",
-            dir: DB_DIR,
-            remoteSegments: remoteSegments.map(s => ({ path: s.path, size: Number(s.size) || 0 }))
-        });
+        let openRes;
+        try {
+            openRes = await callWasm({
+                op: "open",
+                dir: DB_DIR,
+                remoteSegments: remoteSegments.map(s => ({ path: s.path, size: Number(s.size) || 0 }))
+            });
+        } catch (openErr) {
+            // Never leave a mismatched or stale index.db marked valid in OPFS.
+            await opfsMount.removePath(META_MARKER_PATH).catch(() => {});
+            await opfsMount.removePath(MARKER_PATH).catch(() => {});
+            await opfsMount.resetDir(DB_DIR).catch(() => {});
+            if (!req._retriedOpen) {
+                return handleHydrate(Object.assign({}, req, { force: true, _retriedOpen: true }));
+            }
+            throw openErr;
+        }
+        if (!metaHit && metaSha256) {
+            await opfsMount.writeMarker(META_MARKER_PATH, metaSha256);
+        }
         dbOpened = true;
         const cacheStatus = buildCacheStatus();
         postMessage({ type: "cache_status", status: cacheStatus });
