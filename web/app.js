@@ -2543,10 +2543,11 @@
     }
     dom.drawerSourceStatus.textContent = "Loading Lean 4 source from GitHub\u2026";
 
-    const cacheKey = `${commit}:${hit.file}`;
+    const repoSlug = hit.repo || "open-goat/pequalnp-proofs";
+    const cacheKey = `${repoSlug}@main:${hit.file}`;
     let text = sourceCache.get(cacheKey);
     if (text === undefined) {
-      const rawUrl = `https://raw.githubusercontent.com/snissn/formal-papers/${commit}/${hit.file}`;
+      const rawUrl = `https://raw.githubusercontent.com/${repoSlug}/main/${hit.file}`;
       try {
         const resp = await fetch(rawUrl);
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
