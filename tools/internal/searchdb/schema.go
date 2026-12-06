@@ -17,6 +17,7 @@ const (
 	SchemaVersion         = 1
 	DeclBlockSize         = 64
 	MaxTokensPerDecl      = 36
+	MaxTokensPerRichDoc   = 128
 	DefaultSearchLimit    = 25
 	MaxSearchLimit        = 100
 	DefaultRangeBlockSize = 128 * 1024
@@ -503,10 +504,14 @@ func TokenizeDecl(d *DeclRecord) []string {
 // tokens for d plus optional module-level fallback references (without storing
 // those references on d).
 func TokenizeDeclWithExtraRefs(d *DeclRecord, extraRefs []leanparse.Ref) []string {
-	tokens := make([]string, 0, 24)
-	seen := make(map[string]struct{}, 32)
+	maxTokens := MaxTokensPerDecl
+	if d.Kind == "manuscript" || d.Kind == "gap" || d.Kind == "discussion" || d.Kind == "pr" {
+		maxTokens = MaxTokensPerRichDoc
+	}
+	tokens := make([]string, 0, maxTokens)
+	seen := make(map[string]struct{}, maxTokens+8)
 	add := func(tok string) bool {
-		if len(tokens) >= MaxTokensPerDecl {
+		if len(tokens) >= maxTokens {
 			return false
 		}
 		tok = strings.ToLower(tok)
@@ -518,11 +523,11 @@ func TokenizeDeclWithExtraRefs(d *DeclRecord, extraRefs []leanparse.Ref) []strin
 		}
 		seen[tok] = struct{}{}
 		tokens = append(tokens, tok)
-		return len(tokens) < MaxTokensPerDecl
+		return len(tokens) < maxTokens
 	}
 	addText := func(s string) bool {
 		if s == "" {
-			return len(tokens) < MaxTokensPerDecl
+			return len(tokens) < maxTokens
 		}
 		for _, raw := range splitIdentifierText(s) {
 			if !add(raw) {
@@ -534,7 +539,7 @@ func TokenizeDeclWithExtraRefs(d *DeclRecord, extraRefs []leanparse.Ref) []strin
 				}
 			}
 		}
-		return len(tokens) < MaxTokensPerDecl
+		return len(tokens) < maxTokens
 	}
 
 	// Priority order: short name, full name, refs (authors/title/year), extraRefs, area/subarea/module, doc, sig.
