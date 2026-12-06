@@ -353,8 +353,8 @@ func (e *Engine) Search(q SearchQuery) (SearchResult, error) {
 
 	allLists := buildLists(true, true, true, true, true)
 
-	// Browse mode with no query terms and no active filters.
-	if len(allLists) == 0 {
+	// Browse mode ONLY when there is no query text and no active filters.
+	if len(allLists) == 0 && len(terms) == 0 && strings.TrimSpace(q.Q) == "" {
 		total := e.manifest.TotalDecls
 		facets := Facets{
 			Labs:         e.manifest.Labs,
@@ -388,15 +388,23 @@ func (e *Engine) Search(q SearchQuery) (SearchResult, error) {
 		}, nil
 	}
 
+	// Non-empty query whose tokens were all stopwords/too short -> 0 hits (never browse-all).
+	if strings.TrimSpace(q.Q) != "" && len(terms) == 0 {
+		return emptyResult(start), nil
+	}
+
 	// Compute disjunctive facet histograms (each facet excludes its own active
 	// filter so selecting a Lab/Area/Kind never zeroes out sibling choices).
-	facets := e.computeDisjunctiveFacets(
-		buildLists(false, true, true, true, true),
-		buildLists(true, false, true, true, true),
-		buildLists(true, true, false, true, true),
-		buildLists(true, true, true, false, true),
-		buildLists(true, true, true, true, false),
-	)
+	var facets Facets
+	if !lexicalMiss {
+		facets = e.computeDisjunctiveFacets(
+			buildLists(false, true, true, true, true),
+			buildLists(true, false, true, true, true),
+			buildLists(true, true, false, true, true),
+			buildLists(true, true, true, false, true),
+			buildLists(true, true, true, true, false),
+		)
+	}
 
 	// Intersect smallest lists first.
 	var candidates []uint32
@@ -450,13 +458,15 @@ func (e *Engine) Search(q SearchQuery) (SearchResult, error) {
 						candidates = append(candidates, vh.id)
 						vecRankBoost[vh.id] = 40.0*float64(vh.score) + 60.0/float64(60+rank+1)
 					}
-					facets = e.computeDisjunctiveFacets(
-						buildLists(false, true, true, true, true),
-						buildLists(true, false, true, true, true),
-						buildLists(true, true, false, true, true),
-						buildLists(true, true, true, false, true),
-						buildLists(true, true, true, true, false),
-					)
+					if !lexicalMiss {
+						facets = e.computeDisjunctiveFacets(
+							buildLists(false, true, true, true, true),
+							buildLists(true, false, true, true, true),
+							buildLists(true, true, false, true, true),
+							buildLists(true, true, true, false, true),
+							buildLists(true, true, true, true, false),
+						)
+					}
 				} else {
 					searchMode = "hybrid"
 					seen := make(map[uint32]struct{}, len(candidates))

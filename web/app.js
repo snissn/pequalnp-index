@@ -660,6 +660,12 @@
   function handleHydrationProgress(msg) {
     dom.hydrationPanel.hidden = false;
     dom.statTray.hidden = true;
+    dom.atlasView.hidden = true;
+    dom.areaRoom.hidden = true;
+    dom.feedView.hidden = true;
+    dom.resultsList.textContent = "";
+    dom.resultsCount.textContent = "";
+    dom.resultsTiming.textContent = "";
     if (msg.phase === "downloading") {
       dom.hydrationLabel.textContent = msg.mode === "lazy-range"
         ? "Downloading TreeDB B+Tree index\u2026"
@@ -788,6 +794,12 @@
     hideError();
     dom.hydrationPanel.hidden = false;
     dom.statTray.hidden = true;
+    dom.atlasView.hidden = true;
+    dom.areaRoom.hidden = true;
+    dom.feedView.hidden = true;
+    dom.resultsList.textContent = "";
+    dom.resultsCount.textContent = "";
+    dom.resultsTiming.textContent = "";
     dom.hydrationLabel.textContent = force ? "Re-syncing latest index pack\u2026" : "Checking local OPFS cache\u2026";
     dom.hydrationBar.style.width = "10%";
     dom.hydrationMeta.textContent = "";
@@ -912,6 +924,7 @@
       if (state.query) url.searchParams.set("q", state.query);
       else url.searchParams.delete("q");
       if (state.lab) url.searchParams.set("lab", state.lab);
+      else url.searchParams.delete("lab");
       if (state.area) url.searchParams.set("area", state.area);
       else url.searchParams.delete("area");
       if (state.subarea) url.searchParams.set("subarea", state.subarea);
@@ -940,6 +953,17 @@
     if (resetOffset) {
       state.offset = 0;
       state.selectedIndex = -1;
+      state.hits = [];
+      dom.resultsCount.textContent = "Searching\u2026";
+      dom.resultsTiming.textContent = "";
+      dom.emptyState.hidden = true;
+      dom.loadMoreWrap.hidden = true;
+      dom.resultsList.setAttribute("aria-busy", "true");
+      dom.resultsList.innerHTML = '<div class="search-loading-state" role="status">Searching index&hellip;</div>';
+      renderActivePills();
+    } else if (dom.loadMoreBtn) {
+      dom.loadMoreBtn.disabled = true;
+      dom.loadMoreBtn.textContent = "Loading more\u2026";
     }
     const seq = ++searchSeq;
     const t0 = performance.now();
@@ -959,6 +983,8 @@
         offset: state.offset
       });
       if (seq !== searchSeq) return; // Latest-request-wins
+      dom.resultsList.removeAttribute("aria-busy");
+      if (dom.loadMoreBtn) dom.loadMoreBtn.disabled = false;
 
       const elapsedMs = typeof res?.elapsedMs === "number" ? res.elapsedMs : (performance.now() - t0);
       const hits = Array.isArray(res?.hits) ? res.hits : [];

@@ -3101,3 +3101,13 @@ body[data-app-state="ready"] .mini-opfs-strip {
   color: var(--ink);
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
+
+.search-loading-state {
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}

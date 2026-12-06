@@ -16,7 +16,7 @@ import (
 const (
 	SchemaVersion         = 1
 	DeclBlockSize         = 64
-	MaxTokensPerDecl      = 24
+	MaxTokensPerDecl      = 36
 	DefaultSearchLimit    = 25
 	MaxSearchLimit        = 100
 	DefaultRangeBlockSize = 128 * 1024
@@ -537,12 +537,38 @@ func TokenizeDeclWithExtraRefs(d *DeclRecord, extraRefs []leanparse.Ref) []strin
 		return len(tokens) < MaxTokensPerDecl
 	}
 
-	// Priority order: short name, full name, area/subarea/module, doc, refs, extraRefs, sig.
+	// Priority order: short name, full name, refs (authors/title/year), extraRefs, area/subarea/module, doc, sig.
 	if !addText(d.Short) {
 		return tokens
 	}
 	if !addText(d.Name) {
 		return tokens
+	}
+	for _, r := range d.Refs {
+		if !addText(r.Authors) {
+			return tokens
+		}
+		if !addText(r.Title) {
+			return tokens
+		}
+		if r.Year > 0 {
+			if !add(strconv.Itoa(r.Year)) {
+				return tokens
+			}
+		}
+	}
+	for _, r := range extraRefs {
+		if !addText(r.Authors) {
+			return tokens
+		}
+		if !addText(r.Title) {
+			return tokens
+		}
+		if r.Year > 0 {
+			if !add(strconv.Itoa(r.Year)) {
+				return tokens
+			}
+		}
 	}
 	if !addText(d.Area) {
 		return tokens
@@ -553,34 +579,15 @@ func TokenizeDeclWithExtraRefs(d *DeclRecord, extraRefs []leanparse.Ref) []strin
 	if !addText(d.Module) {
 		return tokens
 	}
-	if !addText(d.Doc) {
+	if d.Kind == "gap" || d.Kind == "discussion" || d.Kind == "pr" {
+		if !addText(d.Sig) {
+			return tokens
+		}
+		addText(d.Doc)
 		return tokens
 	}
-	for _, r := range d.Refs {
-		if !addText(r.Title) {
-			return tokens
-		}
-		if !addText(r.Authors) {
-			return tokens
-		}
-		if r.Year > 0 {
-			if !add(strconv.Itoa(r.Year)) {
-				return tokens
-			}
-		}
-	}
-	for _, r := range extraRefs {
-		if !addText(r.Title) {
-			return tokens
-		}
-		if !addText(r.Authors) {
-			return tokens
-		}
-		if r.Year > 0 {
-			if !add(strconv.Itoa(r.Year)) {
-				return tokens
-			}
-		}
+	if !addText(d.Doc) {
+		return tokens
 	}
 	addText(d.Sig)
 	return tokens
