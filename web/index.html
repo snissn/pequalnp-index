@@ -126,7 +126,7 @@
               <strong id="stat-areas" class="tabular">&mdash;</strong>
               <span>areas</span>
             </button>
-            <button id="stat-btn-megas" class="stat-pill" type="button" title="Filter to all megatheorems and @[megatheorem_corollary] declarations">
+            <button id="stat-btn-megas" class="stat-pill" type="button" hidden title="Filter to megatheorems">
               <strong id="stat-megas" class="tabular">&mdash;</strong>
               <span>megatheorems</span>
             </button>
@@ -211,7 +211,7 @@
             <div id="lab-facets" class="kind-chips" role="group" aria-label="Filter by AI laboratory"></div>
           </div>
 
-          <div class="facet-group">
+          <div class="facet-group" hidden>
             <span class="facet-group-label">Quick filters</span>
             <label class="toggle-row" title="Includes both direct megatheorems and @[megatheorem_corollary] declarations">
               <input id="toggle-mega" type="checkbox">
@@ -252,10 +252,10 @@
           <div id="atlas-spotlight-section" class="atlas-section" hidden>
             <div class="atlas-section-head">
               <div>
-                <p class="eyebrow">CURATED LANDMARKS</p>
-                <h2 class="atlas-heading">Spotlight Megatheorems</h2>
+                <p class="eyebrow">HIGHLIGHTS</p>
+                <h2 class="atlas-heading">Featured Proofs</h2>
               </div>
-              <button id="atlas-browse-megas-btn" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button">Browse all megatheorems &rarr;</button>
+              <button id="atlas-browse-megas-btn" class="tactile-btn tactile-btn--secondary tactile-btn--sm" type="button">Browse all declarations &rarr;</button>
             </div>
             <div id="atlas-spotlight-grid" class="spotlight-grid"></div>
           </div>
@@ -263,8 +263,8 @@
           <div id="atlas-areas-section" class="atlas-section">
             <div class="atlas-section-head">
               <div>
-                <p class="eyebrow">ATLAS OF PAPERLIB</p>
-                <h2 class="atlas-heading">30 Mathematical Areas</h2>
+                <p class="eyebrow">COMPLEXITY TRACKS</p>
+                <h2 class="atlas-heading">Proof Tracks</h2>
               </div>
               <span id="atlas-areas-summary" class="atlas-summary tabular"></span>
             </div>
@@ -322,7 +322,7 @@
   <footer class="site-footer">
     <div class="rail footer-inner">
       <span>Powered by <a class="link-action" href="https://treedb.dev" target="_blank" rel="noopener noreferrer">TreeDB</a> (<code>js/wasm</code> + OPFS) &middot; Zero server-side queries</span>
-      <span class="footer-shortcuts">Keys: <kbd>/</kbd> search &middot; <kbd>r</kbd> surprise &middot; <kbd>&uarr;</kbd><kbd>&darr;</kbd> select &middot; <kbd>Enter</kbd> inspect &middot; <kbd>Esc</kbd> close</span>
+      <span class="footer-shortcuts">Keys: <kbd>/</kbd> search &middot; <kbd>&uarr;</kbd><kbd>&darr;</kbd> select &middot; <kbd>Enter</kbd> inspect &middot; <kbd>Esc</kbd> close</span>
     </div>
   </footer>
 

@@ -164,7 +164,7 @@
     allKinds: [],
     atlas: null,
     atlasAreaMap: new Map(),
-    areaTab: "papers",
+    areaTab: "decls",
     areaDetail: null,
     forceFeed: false,
     query: "",
@@ -824,7 +824,7 @@
         updateWorkspaceView();
         await runSearch({ resetOffset: true });
       } else if (state.area) {
-        await enterAreaRoom(state.area, state.subarea, state.areaTab || "papers", { skipUrlSync: true });
+        await enterAreaRoom(state.area, state.subarea, state.areaTab || "decls", { skipUrlSync: true });
       } else {
         updateWorkspaceView();
         renderAtlasView();
@@ -1067,7 +1067,7 @@
           syncUrlQuery();
           runSearch({ resetOffset: true });
         } else if (!state.query && !state.kind && !state.megaOnly && !state.carriersOnly) {
-          enterAreaRoom(item.name, "", "papers");
+          enterAreaRoom(item.name, "", "decls");
         } else {
           state.area = item.name;
           state.subarea = "";
@@ -1136,7 +1136,7 @@
       items.push({
         label: displayArea,
         title: `Open ${displayArea} Area Room`,
-        onClick: () => enterAreaRoom(hit.area, "", "papers")
+        onClick: () => enterAreaRoom(hit.area, "", "decls")
       });
     }
     if (hit.subarea) {
@@ -1144,7 +1144,7 @@
       items.push({
         label: displaySub,
         title: `Filter to ${humanizeArea(hit.area || "")} / ${displaySub}`,
-        onClick: () => enterAreaRoom(hit.area || "", hit.subarea, "papers")
+        onClick: () => enterAreaRoom(hit.area || "", hit.subarea, "decls")
       });
     }
     if (hit.module) {
@@ -1223,7 +1223,7 @@
       areaBadge.title = `Explore ${humanizeArea(hit.area)}`;
       areaBadge.addEventListener("click", e => {
         e.stopPropagation();
-        enterAreaRoom(hit.area, "", "papers");
+        enterAreaRoom(hit.area, "", "decls");
       });
       badges.appendChild(areaBadge);
     }
@@ -1495,18 +1495,18 @@
           pill.title = `Explore ${area.name} / ${sub.name}`;
           pill.addEventListener("click", e => {
             e.stopPropagation();
-            enterAreaRoom(area.name, sub.name, "papers");
+            enterAreaRoom(area.name, sub.name, "decls");
           });
           pillsWrap.appendChild(pill);
         }
         card.appendChild(pillsWrap);
       }
 
-      card.addEventListener("click", () => enterAreaRoom(area.name, "", "papers"));
+      card.addEventListener("click", () => enterAreaRoom(area.name, "", "decls"));
       card.addEventListener("keydown", e => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          enterAreaRoom(area.name, "", "papers");
+          enterAreaRoom(area.name, "", "decls");
         }
       });
       gridFrag.appendChild(card);
@@ -1514,7 +1514,7 @@
     dom.atlasAreasGrid.appendChild(gridFrag);
   }
 
-  async function enterAreaRoom(areaName, subareaName = "", tab = "papers", { skipUrlSync = false } = {}) {
+  async function enterAreaRoom(areaName, subareaName = "", tab = "decls", { skipUrlSync = false } = {}) {
     state.query = "";
     state.kind = "";
     state.megaOnly = false;
@@ -1698,13 +1698,19 @@
       }
     }
 
-    // 4-Tab Room Switcher
+    // Room Switcher: All Declarations first; hide empty Cited Papers / Subtopics tabs.
     const tabs = [
-      { id: "papers", label: "Papers & Literature", count: papersCount },
-      { id: "landmarks", label: "Landmarks (Megatheorems)", count: state.areaDetail?.landmarks?.length ?? megasCount },
-      { id: "subtopics", label: "Subtopics (L2 Hubs)", count: subareas.length },
       { id: "decls", label: "All Declarations", count: declsCount }
     ];
+    if (subareas.length > 0) {
+      tabs.push({ id: "subtopics", label: "Subtopics", count: subareas.length });
+    }
+    if (papersCount > 0) {
+      tabs.push({ id: "papers", label: "Cited Papers", count: papersCount });
+    }
+    if (!tabs.some(t => t.id === state.areaTab)) {
+      state.areaTab = "decls";
+    }
     dom.areaRoomTabs.textContent = "";
     for (const t of tabs) {
       const btn = document.createElement("button");
@@ -1808,7 +1814,7 @@
             pill.textContent = sub;
             pill.addEventListener("click", e => {
               e.stopPropagation();
-              enterAreaRoom(state.area, sub, "papers");
+              enterAreaRoom(state.area, sub, "decls");
             });
             subRow.appendChild(pill);
           }
@@ -1903,7 +1909,7 @@
         st.textContent = parts.join(" \u00b7 ");
         btn.append(nm, st);
         btn.addEventListener("click", () => {
-          enterAreaRoom(state.area, sub.name, (sub.papers || 0) > 0 ? "papers" : "decls");
+          enterAreaRoom(state.area, sub.name, "decls");
         });
         grid.appendChild(btn);
       }
@@ -2042,7 +2048,7 @@
       areaBtn.textContent = paper.area;
       areaBtn.addEventListener("click", () => {
         closeInspector();
-        enterAreaRoom(paper.area, "", "papers");
+        enterAreaRoom(paper.area, "", "decls");
       });
       dom.drawerBadges.appendChild(areaBtn);
     }
@@ -2054,7 +2060,7 @@
       subBtn.textContent = sub;
       subBtn.addEventListener("click", () => {
         closeInspector();
-        enterAreaRoom(paper.area || "", sub, "papers");
+        enterAreaRoom(paper.area || "", sub, "decls");
       });
       dom.drawerBadges.appendChild(subBtn);
     }
@@ -2247,7 +2253,7 @@
       areaBadge.textContent = hit.area;
       areaBadge.addEventListener("click", () => {
         closeInspector();
-        enterAreaRoom(hit.area, "", "papers");
+        enterAreaRoom(hit.area, "", "decls");
       });
       dom.drawerBadges.appendChild(areaBadge);
     }
@@ -2256,10 +2262,10 @@
     dom.drawerBreadcrumb.textContent = "";
     const crumbBits = [];
     if (hit.area) {
-      crumbBits.push({ label: hit.area, onClick: () => { closeInspector(); enterAreaRoom(hit.area, "", "papers"); } });
+      crumbBits.push({ label: hit.area, onClick: () => { closeInspector(); enterAreaRoom(hit.area, "", "decls"); } });
     }
     if (hit.subarea) {
-      crumbBits.push({ label: hit.subarea, onClick: () => { closeInspector(); enterAreaRoom(hit.area || "", hit.subarea, "papers"); } });
+      crumbBits.push({ label: hit.subarea, onClick: () => { closeInspector(); enterAreaRoom(hit.area || "", hit.subarea, "decls"); } });
     }
     if (hit.file) {
       crumbBits.push({ label: `${hit.file}:${hit.line || 1}`, onClick: null });
@@ -3166,12 +3172,13 @@
 
   dom.atlasBrowseMegasBtn.addEventListener("click", () => {
     state.query = "";
+    state.lab = "";
     state.area = "";
     state.subarea = "";
     state.kind = "";
-    state.megaOnly = true;
+    state.megaOnly = false;
     state.carriersOnly = false;
-    state.forceFeed = false;
+    state.forceFeed = true;
     dom.searchInput.value = "";
     updateClearButton();
     syncUrlQuery();
