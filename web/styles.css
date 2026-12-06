@@ -3192,3 +3192,49 @@ html, body {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* Exact Owner Dashboard Bottom+Right Tactile Shadows, Clean Focus & Boxed Results */
+.tactile-card,
+.facet-card,
+.result-card,
+.atlas-area-card,
+.area-dossier,
+.empty-state,
+.opfs-modal {
+  box-shadow: 3px 3px 0 0 var(--shadow-ink) !important;
+}
+
+.tactile-btn,
+.theme-toggle,
+.opfs-trigger-btn,
+.status-pill,
+.content-type-tab,
+.room-tab,
+.chip-btn,
+.facet-chip,
+.stat-pill,
+.search-input-wrap,
+.tactile-select {
+  box-shadow: 2px 2px 0 0 var(--shadow-ink) !important;
+}
+
+.search-input-wrap:focus-within {
+  outline: none !important;
+  border-color: var(--accent) !important;
+  box-shadow: 2px 2px 0 0 var(--accent) !important;
+}
+
+.search-input:focus,
+.search-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+#atlas-view,
+#feed-view {
+  background: var(--surface);
+  border: 2px solid var(--border-ink);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 0 var(--shadow-ink);
+  padding: 18px;
+}
