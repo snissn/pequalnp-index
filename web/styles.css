@@ -3111,3 +3111,84 @@ body[data-app-state="ready"] .mini-opfs-strip {
   border-radius: 10px;
   background: var(--surface);
 }
+
+/* ==========================================================================
+   Canonical TreeDB Tactile Design System Restoration
+   (Matches treedb.dev, math.treedb.dev & Owner Dashboard)
+   ========================================================================== */
+
+.mini-opfs-strip {
+  display: flex !important;
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  border-bottom: 1px solid var(--rule);
+  backdrop-filter: blur(8px);
+}
+
+.tactile-card,
+.facet-card,
+.result-card,
+.atlas-area-card,
+.area-dossier,
+.empty-state,
+.opfs-modal {
+  border: 2px solid var(--border-ink) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 3px 0 var(--shadow-ink) !important;
+}
+
+.tactile-btn,
+.theme-toggle,
+.opfs-trigger-btn {
+  border: 2px solid var(--border-ink) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 2px 0 var(--shadow-ink) !important;
+}
+
+.status-pill {
+  border: 2px solid var(--border-ink) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 2px 0 var(--shadow-ink) !important;
+}
+
+.content-type-tab,
+.room-tab,
+.chip-btn,
+.facet-chip,
+.stat-pill {
+  border: 1.5px solid var(--border-ink) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 2px 0 var(--shadow-ink) !important;
+}
+
+.stat-pill,
+.chip-btn {
+  border-radius: 8px !important;
+}
+
+.search-input-wrap,
+.tactile-select {
+  border: 1.5px solid var(--border-ink) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 2px 0 var(--shadow-ink) !important;
+}
+
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+.result-card,
+.atlas-area-card {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.card-breadcrumb,
+.card-name,
+.card-doc {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
